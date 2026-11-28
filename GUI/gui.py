@@ -219,7 +219,7 @@ class MainWindow(QMainWindow):
     def update_display_cc(self):
         search_input = self.search_bar_cc
         text = search_input.text()
-        search_output = self.services.Lookup_customer(text)
+        search_output = self.services.lookup_customer(text)
         print(search_output)
         rowcounter = -1
         columncounter = 0
