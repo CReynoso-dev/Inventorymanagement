@@ -1,6 +1,6 @@
 
 class OutofstockError(Exception):
-    def __init__(self,message,item,Amountreq,currentstock):
+    def __init__(self, message, item, Amountreq, currentstock):
         super().__init__(message)
         self.message = message
         self.Amountreg = Amountreq
@@ -14,13 +14,12 @@ class InvalidOperationError(Exception):
     def __init__(self):
         pass
 
-
     def __str__(self):
         pass
 
 
 class UnknownResourceError(Exception):
-    def __init__(self,message):
+    def __init__(self, message):
         super().__init__(message)
 
 
