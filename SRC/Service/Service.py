@@ -4,7 +4,7 @@ from SRC.Repo.Repository import Repository
 from SRC.Transaction_manager.Transaction_manager import Transaction_manager
 from SRC.Custom_Exceptions.Custom_Error import Deleteunknowncustomererror, DeleteunknownproductError, \
     ProductnotfoundError, CustomernotfoundError
-from SRC.Schema.request_models.request_models import (Customer_ID, Product_ID, CustomerCreate, ProductCreate,
+from SRC.Schema.request_models.request_models import (CustomerID, ProductID, CustomerCreate, ProductCreate,
                                                       CustomerUpdate, ProductUpdate)
 from pydantic import UUID4
 
@@ -56,7 +56,7 @@ class Service:
             return new_customer
 
     def delete_item(self, product_id: UUID4):
-        validated_id = Product_ID(product_id=product_id)
+        validated_id = ProductID(product_id=product_id)
         with self.transaction.start_transaction() as session:
             if deletedrowsql := self.repo.Delete_product_info(product_id=validated_id.product_id, session=session):
                 deletedrow = [ProductDTO.model_validate(product, from_attributes=True) for product in deletedrowsql]
@@ -66,7 +66,7 @@ class Service:
                                                 "and retry", product_id)
 
     def delete_customer(self, customer_id: UUID4):
-        validated_id = Customer_ID(customer_id=customer_id)
+        validated_id = CustomerID(customer_id=customer_id)
         with self.transaction.start_transaction() as session:
             if deletedrowsql := self.repo.Delete_customer_info(customer_id=validated_id.customer_id, session=session):
                 deletedrow = [CustomerDTO.model_validate(customer) for customer in deletedrowsql]
@@ -77,7 +77,7 @@ class Service:
 
     def edit_item_info(self, item_id: UUID4, upc=None, name=None, quantity=None, price=None, description=None):
         update_check = {"upc": upc, "name": name, "quantity": quantity, "price": price, "description": description}
-        validated_id = Product_ID(product_id=item_id)
+        validated_id = ProductID(product_id=item_id)
         validated_edits = ProductUpdate.model_validate(update_check).model_dump(exclude_none=True, exclude_unset=True)
         with self.transaction.start_transaction() as conn:
             product = self.repo.Edit_product_info(validated_id.product_id, validated_edits, conn)
@@ -86,7 +86,7 @@ class Service:
 
     def edit_customer_info(self, customer_id: UUID4, name=None, number=None, email=None, timewith=None):
         update_check = {"name": name, "number": number, "email": email, "timewith": timewith}
-        validated_id = Customer_ID(customer_id=customer_id)
+        validated_id = CustomerID(customer_id=customer_id)
         validated_edits = CustomerUpdate.model_validate(update_check).model_dump(exclude_none=True, exclude_unset=True)
         with self.transaction.start_transaction() as conn:
             customer = self.repo.Edit_customer_info(validated_id.customer_id, validated_edits, conn)
