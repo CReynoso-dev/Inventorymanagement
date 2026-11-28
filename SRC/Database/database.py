@@ -1,8 +1,9 @@
 import uuid
 from typing import List
-from sqlalchemy import create_engine,Integer,String,ForeignKey
-from sqlalchemy.orm import sessionmaker,mapped_column,Mapped,relationship,DeclarativeBase
+from sqlalchemy import create_engine, Integer, String, ForeignKey
+from sqlalchemy.orm import sessionmaker, mapped_column, Mapped, relationship, DeclarativeBase
 from pathlib import Path
+
 
 def new_uuid() -> uuid.UUID:
     # Note: Work around UUIDs with leading zeros: https://github.com/tiangolo/sqlmodel/issues/25
@@ -11,39 +12,41 @@ def new_uuid() -> uuid.UUID:
     while val.hex[0] == '0':
         val = uuid.uuid4()
     return val
+
+
 class Base(DeclarativeBase):
     pass
 
+
 class Customer(Base):
     __tablename__ = "Customer_info"
-    customer_id : Mapped[uuid.UUID] = mapped_column(primary_key=True,default=new_uuid)
-    name : Mapped[str] = mapped_column(String(50))
-    number : Mapped[str] = mapped_column(String(14))
-    email : Mapped[str] = mapped_column(String(99))
-    timewith : Mapped[int] = mapped_column(Integer)
+    customer_id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    name: Mapped[str] = mapped_column(String(50))
+    number: Mapped[str] = mapped_column(String(14))
+    email: Mapped[str] = mapped_column(String(99))
+    timewith: Mapped[int] = mapped_column(Integer)
 
-    sales : Mapped[List["Sales"]] = relationship(back_populates="customer")
-
-
+    sales: Mapped[List["Sales"]] = relationship(back_populates="customer")
 
 
 class Product(Base):
     __tablename__ = "Product"
-    product_id : Mapped[uuid.UUID] = mapped_column(primary_key=True,default=new_uuid)
-    upc : Mapped[str] = mapped_column(String(12))
-    name : Mapped[str] = mapped_column(String(80))
-    quantity : Mapped[int] = mapped_column(Integer)
-    price : Mapped[int] = mapped_column(Integer)
-    description : Mapped[str] = mapped_column(String(99))
+    product_id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    upc: Mapped[str] = mapped_column(String(12))
+    name: Mapped[str] = mapped_column(String(80))
+    quantity: Mapped[int] = mapped_column(Integer)
+    price: Mapped[int] = mapped_column(Integer)
+    description: Mapped[str] = mapped_column(String(99))
+
 
 class Sales(Base):
     __tablename__ = "Sales"
-    transaction_id : Mapped[uuid.UUID] = mapped_column(primary_key=True,default=new_uuid)
-    customer_id : Mapped[uuid.UUID] = mapped_column(ForeignKey("Customer_info.customer_id"))
+    transaction_id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("Customer_info.customer_id"))
 
-    customer : Mapped["Customer"] = relationship(back_populates="sales")
+    customer: Mapped["Customer"] = relationship(back_populates="sales")
     #itemsale : Mapped["Itemsale"] = relationship(back_populates="sales")
-#class Itemsale(Base): #recheck the use of this table might remake to be a line item
+    #class Itemsale(Base): #recheck the use of this table might remake to be a line item
     #__tablename__ = "Itemsale"
     #transaction_id : Mapped[uuid.UUID] = mapped_column(ForeignKey("Sales.transaction_id"))
     #product_id : Mapped[uuid.UUID] = mapped_column(ForeignKey("Product.product_id"))
@@ -52,42 +55,28 @@ class Sales(Base):
 
     #sales : Mapped["Sales"] = relationship(back_populates="itemsale")
 
-#databaseurl = "sqlite:///store.db"
-#engine = create_engine(databaseurl,connect_args={"check_same_thread":False})
-#sessionlocal = sessionmaker(autocommit=False,autoflush=False,bind=engine)
+    #databaseurl = "sqlite:///store.db"
+    #engine = create_engine(databaseurl,connect_args={"check_same_thread":False})
+    #sessionlocal = sessionmaker(autocommit=False,autoflush=False,bind=engine)
+    #below is older pre orm database code
 
 
-
-#below is older pre orm database code
-
-
-class Database():
-    def __init__(self,sql,db_name):
-
+class Database:
+    def __init__(self, sql, db_name):
         self.sql = sql
         self.db_name = db_name
         base_dir = Path(__file__).resolve().parent
         db_path = base_dir / self.db_name
         self.db_url = f"{sql}:///{db_path}"
 
-        self.engine = create_engine(self.db_url,connect_args={"check_same_thread":False})
+        self.engine = create_engine(self.db_url, connect_args={"check_same_thread": False})
 
-        self.session = sessionmaker(autocommit=False,autoflush=False,bind=self.engine)
+        self.session = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
 
         #self.cursor = Session(self.engine)
 
-
-
-
-
-    def Create_Tables(self):
+    def create_tables(self):
         Base.metadata.create_all(self.engine)
 
-    def Get_connection(self):
-            return self.session()
-
-
-
-
-
-
+    def get_connection(self):
+        return self.session()
