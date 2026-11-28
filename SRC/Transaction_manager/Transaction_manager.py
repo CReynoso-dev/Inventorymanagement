@@ -9,7 +9,7 @@ class Transaction_manager():
 
     @contextmanager
     def start_transaction(self):
-        session = self.database.Get_connection()
+        session = self.database.get_connection()
         try:
             yield session
             session.commit()
