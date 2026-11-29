@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 @asynccontextmanager
 async def lifespandb(app: FastAPI):
     db = Database(sql="sqlite", db_name="store.db")
+    db.create_tables()
     app.state.db = db
     try:
         yield
