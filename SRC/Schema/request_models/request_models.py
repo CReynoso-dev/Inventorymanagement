@@ -15,7 +15,7 @@ class CustomerCreate(BaseModel):
     name: str = Field(min_length=1, max_length=50)
     number: USPhoneNumber
     email: EmailStr
-    timewith: int = Field(ge=0)
+    timewith: int = Field(ge=0,le=100)
     model_config = ConfigDict(from_attributes=True)
 
 
