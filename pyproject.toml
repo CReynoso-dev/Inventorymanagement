@@ -3,7 +3,7 @@ name = "inventory-management"
 version = "0.1.0"
 description = "Inventory and customer management API"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.14,<3.15"
 
 dependencies = [
     "fastapi",
