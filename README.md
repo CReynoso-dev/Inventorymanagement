@@ -78,18 +78,14 @@ Validation and error handling are still being refined. Future work includes coor
 
 ### Automated Tests
 
-From the repository root, install the test dependencies with Python 3.14 and run pytest.
+From the repository root, use uv to install the locked dependencies and run pytest with Python 3.14.
 
 ```bash
-python3.14 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-python -m pytest
+uv sync --locked
+uv run --locked pytest
 ```
 
-In the preconfigured Codex cloud environment, use `/workspace/.inventorymanagement-venv-3.14/bin/python` for the install and test commands.
-
-Use `python -m pytest tests/test_api.py` to run the HTTP tests or `python -m pytest --cov --cov-report=term-missing -rx` for branch coverage and expected-failure details.
+Use `uv run --locked pytest tests/test_api.py` to run the HTTP tests or `uv run --locked pytest --cov --cov-report=term-missing -rx` for branch coverage and expected-failure details.
 
 - Database and repository tests cover table creation, ORM relationships, committed writes, prefix searches, and UUID-based updates and deletes.
 - Service tests check input validation, UUID conversion, and repository calls with an autospecced repository mock.

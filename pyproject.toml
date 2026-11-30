@@ -1,6 +1,33 @@
+[project]
+name = "inventory-management"
+version = "0.1.0"
+description = "Inventory and customer management API"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "sqlalchemy>=2,<3",
+    "pydantic[email]>=2,<3",
+    "pydantic-extra-types",
+    "phonenumbers",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2",
+    "pytest",
+    "pytest-cov",
+]
+
+[tool.uv]
+package = false
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+python_files = ["test_*.py", "*_test.py", "Test_*.py"]
 
 [tool.coverage.run]
 branch = true
