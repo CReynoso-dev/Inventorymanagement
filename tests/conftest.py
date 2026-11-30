@@ -1,33 +1,34 @@
 import pytest
 
-from SRC.Database.database import Customer, Database, Product
+from SRC.Database.database import Customer, Database
 from SRC.Repo.Repository import Repository
+from SRC.Service.Service import Service
+from SRC.Transaction_manager.Transaction_manager import Transaction_manager
 
 
 @pytest.fixture
-def database(tmp_path, monkeypatch):
+def database(tmp_path):
     db = Database(sql="sqlite", db_name=str(tmp_path / "inventory.db"))
-    sessions = []
-    get_connection = db.Get_connection
-
-    def open_session():
-        session = get_connection()
-        sessions.append(session)
-        return session
-
-    # Some repository error paths leave their sessions open.
-    monkeypatch.setattr(db, "Get_connection", open_session)
     try:
+        db.create_tables()
         yield db
     finally:
-        for session in sessions:
-            session.close()
         db.engine.dispose()
 
 
 @pytest.fixture
 def repository(database):
     return Repository(database)
+
+
+@pytest.fixture
+def transaction_manager(database):
+    return Transaction_manager(db=database)
+
+
+@pytest.fixture
+def service(repository, transaction_manager):
+    return Service(repository=repository, trans_manager=transaction_manager)
 
 
 @pytest.fixture
@@ -45,25 +46,16 @@ def product_data():
 def customer_data():
     return {
         "name": "Ada Lovelace",
-        "number": "0123456789",
+        "number": "(202) 555-0123",
         "email": "ada@example.com",
         "timewith": 2,
     }
 
 
 @pytest.fixture
-def stored_product(database, product_data):
-    with database.session() as session:
-        product = Product(**product_data)
-        session.add(product)
-        session.commit()
-        return product.product_id
-
-
-@pytest.fixture
 def stored_customer(database, customer_data):
-    with database.session() as session:
+    with database.session.begin() as session:
         customer = Customer(**customer_data)
         session.add(customer)
-        session.commit()
+        session.flush()
         return customer.customer_id

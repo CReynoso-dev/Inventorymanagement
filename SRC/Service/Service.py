@@ -1,109 +1,94 @@
-import uuid
-from SRC.Database.database import validates,validate_email,EmailNotValidError
+
+from SRC.Schema.DTO_models.dto_models import ProductDTO, CustomerDTO
 from SRC.Repo.Repository import Repository
+from SRC.Transaction_manager.Transaction_manager import Transaction_manager
+from SRC.Custom_Exceptions.Custom_Error import Deleteunknowncustomererror, DeleteunknownproductError, \
+    ProductnotfoundError, CustomernotfoundError
+from SRC.Schema.request_models.request_models import (CustomerID, ProductID, CustomerCreate, ProductCreate,
+                                                      CustomerUpdate, ProductUpdate)
+from pydantic import UUID4
 
 
-class Service():
-    def __init__(self,repository : Repository ):
-        #super().__init__(db_path)
+class Service:
+
+    def __init__(self, repository: Repository, trans_manager: Transaction_manager):
         self.repo = repository
-#lookup methods are only for name currently must add different types of lookups
-    #using the sqlalchemy validator decorator to make a standard validator for email on database edits
-    @validates("email")
-    def _Email_checker(self, key, address):
-        if not address:
-            return
-        try:
-            email_info = validate_email(address, check_deliverability=False)
+        self.transaction = trans_manager
 
-            return email_info.normalized
-        except EmailNotValidError as error:
-            raise EmailNotValidError
-    def Lookup_product(self,name : str):
-        if type(name) == str:
-            products = self.repo.Search_product(name)
+    def lookup_product(self, name: str):
+        if isinstance(name,str):
+            with self.transaction.start_transaction() as session:
+                products = self.repo.Search_product(name, session)
+                products_list = [ProductDTO.model_validate(product, from_attributes=True) for product in products]
+                if len(products_list) > 0:
+                    return products_list
+                else:
+                    raise ProductnotfoundError("Please ensure spelling is correct", name)
         else:
             raise TypeError(f"Only named lookup input must be String. Current input:{type(name)}")
 
-        return products
-
-    def Lookup_customer(self,name : str):
-        if type(name) == str:
-            customers = self.repo.Search_customer(name)
+    def lookup_customer(self, name: str):
+        if isinstance(name,str):
+            with self.transaction.start_transaction() as session:
+                customers = self.repo.Search_customer(name, session)
+                customers_list = [CustomerDTO.model_validate(customer, from_attributes=True) for customer in customers]
+                if len(customers_list) > 0:
+                    return customers_list
+                else:
+                    raise CustomernotfoundError("please ensure spelling is correct", name)
         else:
             raise TypeError(f"Named lookup only input must be String. Current input:{type(name)}")
 
-        return customers
-    def Add_item(self,upc : str,name : str,quantity : int,price : int,description : str):
-        approved = { upc : str,name : str,quantity : int,price : int,description : str}
-        for arg,types in approved.items():
-            if type(arg) == types:
-                continue
+    def add_item(self, upc: str, name: str, quantity: int, price: int, description: str):
+        validated_item = ProductCreate(upc=upc, name=name, quantity=quantity, price=price, description=description)
+        with self.transaction.start_transaction() as conn:
+            item = self.repo.Add_product(validated_item.upc, validated_item.name, validated_item.quantity,
+                                         validated_item.price, validated_item.description, conn)
+            new_item = ProductDTO.model_validate(item, from_attributes=True)
+            return new_item
+
+    def add_customer(self, name: str, number: str, email: str, timewith: int):
+        validated_customer = CustomerCreate(name=name, number=number, email=email, timewith=timewith)
+        with self.transaction.start_transaction() as conn:
+            customer = self.repo.Add_customer_info(validated_customer.name, validated_customer.number,
+                                                   validated_customer.email, validated_customer.timewith, conn)
+            new_customer = CustomerDTO.model_validate(customer, from_attributes=True)
+            return new_customer
+
+    def delete_item(self, product_id: UUID4):
+        validated_id = ProductID(product_id=product_id)
+        with self.transaction.start_transaction() as session:
+            if deletedrowsql := self.repo.Delete_product_info(product_id=validated_id.product_id, session=session):
+                deletedrow = [ProductDTO.model_validate(product, from_attributes=True) for product in deletedrowsql]
+                return deletedrow
             else:
-                raise TypeError(f"Input {arg} is the wrong type")
-        self.repo.Add_product(upc,name,quantity,price,description)
-    def Add_customer(self,name : str,number : str,email : str,timewith : int):
-        approved = {name : str, number : str, email : str , timewith : int}
+                raise DeleteunknownproductError("could not find product attached to UUID please confirm correct UUID "
+                                                "and retry", product_id)
 
-        for arg,types in approved.items():
-            if type(arg) == types:
-                continue
+    def delete_customer(self, customer_id: UUID4):
+        validated_id = CustomerID(customer_id=customer_id)
+        with self.transaction.start_transaction() as session:
+            if deletedrowsql := self.repo.Delete_customer_info(customer_id=validated_id.customer_id, session=session):
+                deletedrow = [CustomerDTO.model_validate(customer) for customer in deletedrowsql]
+                return deletedrow
+
             else:
-                raise TypeError(f"Input {arg} is the wrong type")
-        self.repo.Add_customer_info(name,number,email,timewith)
+                raise Deleteunknowncustomererror("enter customer id in one of the correct format listed", customer_id)
 
-    def Delete_item(self,product_id : str):
-        if type(product_id) == str:
-            self.repo.Delete_product_info(product_id=uuid.UUID(product_id))
-        else:
-            raise TypeError("Product_id is wrong type must be a String")
-
-    def Delete_customer(self,customer_id: str):
-        if type(customer_id) == str:
-            self.repo.Delete_customer_info(customer_id=uuid.UUID(customer_id))
-        else:
-            raise TypeError("customer_id is wrong type must be a String")
-    def Edit_item_info(self,item_id : str,upc = None,name = None,quantity = None,price = None,description = None):
+    def edit_item_info(self, item_id: UUID4, upc=None, name=None, quantity=None, price=None, description=None):
         update_check = {"upc": upc, "name": name, "quantity": quantity, "price": price, "description": description}
-        approved_types = {upc : str, name : str, quantity : int, price : int, description : str}
-        confirmed_updates = {}
-        if type(item_id) == str:
-            item_iduuid = uuid.UUID(item_id)
-        else:
-            raise TypeError("item_id must be a string")
+        validated_id = ProductID(product_id=item_id)
+        validated_edits = ProductUpdate.model_validate(update_check).model_dump(exclude_none=True, exclude_unset=True)
+        with self.transaction.start_transaction() as conn:
+            product = self.repo.Edit_product_info(validated_id.product_id, validated_edits, conn)
+            updated_product = ProductDTO.model_validate(product[0], from_attributes=True)
+            return updated_product
 
-
-        for key, value in update_check.items():
-            if value is not None:
-                if type(value) != approved_types[value]:
-                    raise TypeError("incorrect type for edited column")
-                confirmed_updates[key] = value
-            else:
-                continue
-        self.repo.Edit_product_info(item_iduuid,confirmed_updates)
-    def Edit_customer_info(self,customer_id: str , name = None, number = None, email = None, timewith = None):
+    def edit_customer_info(self, customer_id: UUID4, name=None, number=None, email=None, timewith=None):
         update_check = {"name": name, "number": number, "email": email, "timewith": timewith}
-        approved_types = {name:str,number:str,self._Email_checker("email",email):str,timewith:int}
-        confirmed_updates = {}
-        if type(customer_id) == str:
-
-            customer_iduuid =uuid.UUID(customer_id)
-        else:
-            raise TypeError("customer_id must be str")
-        for key,value in update_check.items():
-            if value is not None:
-                if type(value) != approved_types[value]:
-                    raise TypeError("incorrect type for edited column")
-                confirmed_updates[key] = value
-            else:
-                continue
-
-        self.repo.Edit_customer_info(customer_iduuid,confirmed_updates)
-
-
-
-
-
-
-
-
+        validated_id = CustomerID(customer_id=customer_id)
+        validated_edits = CustomerUpdate.model_validate(update_check).model_dump(exclude_none=True, exclude_unset=True)
+        with self.transaction.start_transaction() as conn:
+            customer = self.repo.Edit_customer_info(validated_id.customer_id, validated_edits, conn)
+            updated_customer = CustomerDTO.model_validate(customer[0], from_attributes=True)
+            return updated_customer

@@ -1,158 +1,183 @@
 from uuid import UUID
 
 import pytest
-from email_validator import EmailNotValidError
 from sqlalchemy import select
-from sqlalchemy.exc import NoResultFound
+from sqlalchemy.exc import IntegrityError
 
+from SRC.Custom_Exceptions.Custom_Error import (
+    Deleteunknowncustomererror,
+    DeleteunknownproductError,
+    Editunknowncustomererror,
+    Editunknownproducterror,
+)
 from SRC.Database.database import Customer, Product
 
 
 MISSING_ID = UUID("b20fa2db-d588-46b4-8a87-74740c62a6fe")
 
-
-def test_add_product_persists_all_fields(repository, database, product_data):
-    repository.Add_product(**product_data)
-
-    with database.session() as session:
-        product = session.scalars(select(Product)).one()
-        assert isinstance(product.product_id, UUID)
-        assert {field: getattr(product, field) for field in product_data} == product_data
+INSERTS = [
+    pytest.param(Product, "Add_product", "product_data", "product_id", id="product"),
+    pytest.param(
+        Customer, "Add_customer_info", "customer_data", "customer_id", id="customer"
+    ),
+]
 
 
-def test_add_customer_persists_all_fields(repository, database, customer_data):
-    repository.Add_customer_info(**customer_data)
-
-    with database.session() as session:
-        customer = session.scalars(select(Customer)).one()
-        assert isinstance(customer.customer_id, UUID)
-        assert {field: getattr(customer, field) for field in customer_data} == customer_data
-
-
-def test_invalid_customer_create_leaves_database_empty(repository, customer_data):
-    with pytest.raises(EmailNotValidError):
-        repository.Add_customer_info(**(customer_data | {"email": "invalid-email"}))
-
-    assert repository.Search_customer(customer_data["name"]) == []
-
-
-def test_product_search_returns_only_prefix_matches(repository, product_data):
-    for name in ("Green Mug", "Green Plate", "Dark Green Bowl"):
-        repository.Add_product(**(product_data | {"name": name}))
-
-    assert {product.name for product in repository.Search_product("Green")} == {
-        "Green Mug",
-        "Green Plate",
-    }
-    assert repository.Search_product("Missing") == []
-
-
-def test_customer_search_returns_only_prefix_matches(repository, customer_data):
-    for name in ("Ada Lovelace", "Ada Byron", "Countess Ada"):
-        repository.Add_customer_info(**(customer_data | {"name": name}))
-
-    assert {customer.name for customer in repository.Search_customer("Ada")} == {
-        "Ada Lovelace",
-        "Ada Byron",
-    }
-    assert repository.Search_customer("Missing") == []
-
-
-def test_get_product_by_uuid(repository, database, stored_product, product_data):
-    with database.session() as session:
-        product = repository.Get_product(stored_product, session)
-
-        assert product.product_id == stored_product
-        assert product.name == product_data["name"]
-        with pytest.raises(NoResultFound):
-            repository.Get_product(MISSING_ID, session)
-
-
-def test_get_customer_by_uuid(repository, database, stored_customer, customer_data):
-    with database.session() as session:
-        customer = repository.Get_Customer(stored_customer, session)
-
-        assert customer.customer_id == stored_customer
-        assert customer.email == customer_data["email"]
-        with pytest.raises(NoResultFound):
-            repository.Get_Customer(MISSING_ID, session)
-
-
-def test_product_edit_persists_only_changed_fields(
-    repository, database, stored_product, product_data
+@pytest.mark.parametrize(("model", "method", "data_fixture", "id_field"), INSERTS)
+def test_insert_flushes_a_complete_record_without_committing(
+    repository, database, request, model, method, data_fixture, id_field
 ):
-    updates = {"name": "Blue Mug", "quantity": 0}
+    payload = request.getfixturevalue(data_fixture)
+    with database.get_connection() as writer:
+        created = getattr(repository, method)(**payload, session=writer)
+        record_id = getattr(created, id_field)
 
-    repository.Edit_product_info(stored_product, updates)
+        assert isinstance(created, model)
+        assert record_id.version == 4
+        assert {field: getattr(created, field) for field in payload} == payload
+        assert writer.get(model, record_id) is created
 
-    with database.session() as session:
-        product = session.get(Product, stored_product)
-        assert {field: getattr(product, field) for field in product_data} == (
-            product_data | updates
-        )
+        with database.get_connection() as reader:
+            assert reader.get(model, record_id) is None
+
+        writer.commit()
+
+    with database.get_connection() as reader:
+        persisted = reader.get(model, record_id)
+        assert {field: getattr(persisted, field) for field in payload} == payload
 
 
-def test_customer_edit_persists_only_changed_fields(
-    repository, database, stored_customer, customer_data
+@pytest.mark.parametrize(("model", "method", "data_fixture", "id_field"), INSERTS)
+def test_insert_propagates_constraint_failure(
+    repository, database, request, model, method, data_fixture, id_field
 ):
-    updates = {"number": "0987654321", "timewith": 0}
+    payload = request.getfixturevalue(data_fixture) | {"name": None}
 
-    repository.Edit_customer_info(stored_customer, updates)
+    with pytest.raises(IntegrityError, match="NOT NULL"):
+        with database.session.begin() as session:
+            getattr(repository, method)(**payload, session=session)
 
-    with database.session() as session:
-        customer = session.get(Customer, stored_customer)
-        assert {field: getattr(customer, field) for field in customer_data} == (
-            customer_data | updates
-        )
+    with database.get_connection() as session:
+        assert session.scalars(select(getattr(model, id_field))).all() == []
 
 
-def test_invalid_customer_edit_preserves_persisted_fields(
-    repository, database, stored_customer, customer_data
+@pytest.mark.parametrize(
+    ("model", "method", "data_fixture", "prefix", "matching", "nonmatching"),
+    [
+        pytest.param(
+            Product, "Search_product", "product_data", "Green",
+            ("Green Mug", "Green Plate"), "Dark Green Bowl", id="product",
+        ),
+        pytest.param(
+            Customer, "Search_customer", "customer_data", "Ada",
+            ("Ada Lovelace", "Ada Byron"), "Countess Ada", id="customer",
+        ),
+    ],
+)
+def test_search_uses_name_prefix(
+    repository, database, request, model, method, data_fixture, prefix, matching,
+    nonmatching,
 ):
-    with pytest.raises(EmailNotValidError):
-        repository.Edit_customer_info(
-            stored_customer, {"name": "Changed", "email": "invalid-email"}
-        )
+    payload = request.getfixturevalue(data_fixture)
+    with database.session.begin() as session:
+        for name in (*matching, nonmatching):
+            session.add(model(**(payload | {"name": name})))
 
-    with database.session() as session:
-        customer = session.get(Customer, stored_customer)
-        assert customer.name == customer_data["name"]
-        assert customer.email == customer_data["email"]
-
-
-@pytest.mark.parametrize("method", ["Edit_product_info", "Edit_customer_info"])
-def test_edit_unknown_uuid_raises(repository, method):
-    with pytest.raises(NoResultFound):
-        getattr(repository, method)(MISSING_ID, {"name": "Changed"})
+    search = getattr(repository, method)
+    with database.get_connection() as session:
+        assert {row.name for row in search(prefix, session)} == set(matching)
+        assert search("Missing", session) == []
 
 
-def test_delete_product_targets_only_the_requested_uuid(
-    repository, stored_product, product_data
+@pytest.mark.parametrize(
+    ("model", "method", "data_fixture", "id_field", "changes"),
+    [
+        pytest.param(
+            Product, "Edit_product_info", "product_data", "product_id",
+            {"name": "Blue Mug", "quantity": 0}, id="product",
+        ),
+        pytest.param(
+            Customer, "Edit_customer_info", "customer_data", "customer_id",
+            {"email": "augusta@example.com", "timewith": 0}, id="customer",
+        ),
+    ],
+)
+def test_edit_returns_updated_record_and_respects_caller_rollback(
+    repository, database, request, model, method, data_fixture, id_field, changes
 ):
-    repository.Add_product(**product_data)
-    before = {
-        product.product_id for product in repository.Search_product(product_data["name"])
-    }
-    assert len(before) == 2
+    payload = request.getfixturevalue(data_fixture)
+    with database.session.begin() as session:
+        original = model(**payload)
+        other = model(**payload)
+        session.add_all([original, other])
+        session.flush()
+        target_id = getattr(original, id_field)
+        other_id = getattr(other, id_field)
 
-    repository.Delete_product_info(stored_product)
-    repository.Delete_product_info(stored_product)
+    expected = payload | changes
+    with database.get_connection() as session:
+        (edited,) = getattr(repository, method)(target_id, changes, session)
+        assert getattr(edited, id_field) == target_id
+        assert {field: getattr(edited, field) for field in payload} == expected
+        session.rollback()
 
-    remaining = repository.Search_product(product_data["name"])
-    assert {product.product_id for product in remaining} == before - {stored_product}
+    with database.get_connection() as session:
+        for record_id in (target_id, other_id):
+            record = session.get(model, record_id)
+            assert {field: getattr(record, field) for field in payload} == payload
 
 
-def test_delete_customer_targets_only_the_requested_uuid(
-    repository, stored_customer, customer_data
+@pytest.mark.parametrize(
+    ("model", "method", "data_fixture", "id_field"),
+    [
+        pytest.param(
+            Product, "Delete_product_info", "product_data", "product_id", id="product"
+        ),
+        pytest.param(
+            Customer,
+            "Delete_customer_info",
+            "customer_data",
+            "customer_id",
+            id="customer",
+        ),
+    ],
+)
+def test_delete_returns_target_record_and_leaves_same_name_record(
+    repository, database, request, model, method, data_fixture, id_field
 ):
-    repository.Add_customer_info(**customer_data)
-    before = {
-        customer.customer_id for customer in repository.Search_customer(customer_data["name"])
-    }
-    assert len(before) == 2
+    payload = request.getfixturevalue(data_fixture)
+    with database.session.begin() as session:
+        target = model(**payload)
+        other = model(**payload)
+        session.add_all([target, other])
+        session.flush()
+        target_id = getattr(target, id_field)
+        other_id = getattr(other, id_field)
 
-    repository.Delete_customer_info(stored_customer)
-    repository.Delete_customer_info(stored_customer)
+    with database.session.begin() as session:
+        (deleted,) = getattr(repository, method)(target_id, session)
+        assert getattr(deleted, id_field) == target_id
+        assert {field: getattr(deleted, field) for field in payload} == payload
 
-    remaining = repository.Search_customer(customer_data["name"])
-    assert {customer.customer_id for customer in remaining} == before - {stored_customer}
+    with database.get_connection() as session:
+        assert session.get(model, target_id) is None
+        assert session.get(model, other_id).name == payload["name"]
+
+
+@pytest.mark.parametrize(
+    ("method", "error", "arguments"),
+    [
+        ("Edit_product_info", Editunknownproducterror, [{"name": "Changed"}]),
+        ("Edit_customer_info", Editunknowncustomererror, [{"name": "Changed"}]),
+        ("Delete_product_info", DeleteunknownproductError, []),
+        ("Delete_customer_info", Deleteunknowncustomererror, []),
+    ],
+)
+def test_write_with_unknown_uuid_raises_domain_error(
+    repository, database, method, error, arguments
+):
+    with database.get_connection() as session:
+        with pytest.raises(error) as caught:
+            getattr(repository, method)(MISSING_ID, *arguments, session)
+
+        assert caught.value.searched_input == MISSING_ID
