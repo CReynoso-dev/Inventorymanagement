@@ -16,7 +16,7 @@ class Service:
         self.transaction = trans_manager
 
     def lookup_product(self, name: str):
-        if name is str:
+        if isinstance(name,str):
             with self.transaction.start_transaction() as session:
                 products = self.repo.Search_product(name, session)
                 products_list = [ProductDTO.model_validate(product, from_attributes=True) for product in products]
@@ -28,7 +28,7 @@ class Service:
             raise TypeError(f"Only named lookup input must be String. Current input:{type(name)}")
 
     def lookup_customer(self, name: str):
-        if name is str:
+        if isinstance(name,str):
             with self.transaction.start_transaction() as session:
                 customers = self.repo.Search_customer(name, session)
                 customers_list = [CustomerDTO.model_validate(customer, from_attributes=True) for customer in customers]
