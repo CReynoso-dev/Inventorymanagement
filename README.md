@@ -5,7 +5,7 @@ A backend-focused inventory management application designed to help small busine
 The project is being developed as a REST API using Python, FastAPI, SQLAlchemy, Pydantic, and SQLite. A PySide6 desktop interface is also included as an unfinished client-side prototype and may later be connected to the API.
 
 > **Project Status:** Active Development  
-> Product and customer CRUD operations are implemented across the SQLAlchemy repository, service, and FastAPI layers. Pydantic request and response models are integrated. Existing automated tests require refactoring following changes to the implementation. Database session management, transaction handling, validation, and API error handling are still being improved.
+> Product and customer CRUD operations are implemented across the SQLAlchemy repository, service, and FastAPI layers. Pydantic request and response models are integrated. The pytest suite covers the backend layers and HTTP endpoints. Database session management, transaction handling, validation, and API error handling are still being improved.
 
 ---
 
@@ -78,22 +78,24 @@ Validation and error handling are still being refined. Future work includes coor
 
 ### Automated Tests
 
-**Status: Existing Tests Require Refactoring**
+From the repository root, install the test dependencies with Python 3.14 and run pytest.
 
-The repository contains pytest tests for the repository and service layers. However, these tests are currently broken following changes to how repository methods return data and how the application handles database operations.
+```bash
+python3.14 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```
 
-The existing tests will need to be revised to match the updated implementation.
+In the preconfigured Codex cloud environment, use `/workspace/.inventorymanagement-venv-3.14/bin/python` for the install and test commands.
 
-Planned testing work includes:
+Use `python -m pytest tests/test_api.py` to run the HTTP tests or `python -m pytest --cov --cov-report=term-missing -rx` for branch coverage and expected-failure details.
 
-- Rework repository CRUD tests
-- Rework service CRUD tests
-- Ensure tests are independent and do not rely on execution order
-- Add failure-case and edge-case tests
-- Improve test database isolation and cleanup
-- Add FastAPI endpoint integration tests
+- Database and repository tests cover table creation, ORM relationships, committed writes, prefix searches, and UUID-based updates and deletes.
+- Service tests check input validation, UUID conversion, and repository calls with an autospecced repository mock.
+- FastAPI tests exercise requests, responses, and SQLite persistence through the HTTP interface. Tests that need a database get a temporary SQLite file per test. The suite runs without a live server.
 
-**Automated test coverage is not currently verified.**
+Strict expected-failure tests track known defects in boolean price validation, email normalization during customer edits, and HTTP error handling for malformed UUIDs. When one passes, pytest reports it as a failure so the marker can be removed. Coverage applies to the REST backend. Sales coverage exercises the ORM relationship because sales endpoints are still planned.
 
 ### FastAPI REST API
 
@@ -126,7 +128,6 @@ Separate request models exist for creating and updating products and customers. 
 - Update operations require further validation and refinement
 - Create endpoints currently return Boolean success values rather than created resource representations
 - Dedicated record retrieval by UUID is not yet implemented
-- API integration tests are not yet implemented
 
 Planned API functionality includes:
 
@@ -209,7 +210,7 @@ This will help maintain data consistency when implementing multi-step operations
 - **SQLAlchemy** — ORM and database interaction
 - **SQLite** — Current development database
 - **Pydantic** — API request validation and response models
-- **pytest** — Testing framework; existing tests require refactoring
+- **pytest** — Backend unit and integration testing framework
 - **PySide6** — Desktop client prototype
 - **UUID** — Record identifiers
 - **Git / GitHub** — Version control
@@ -243,11 +244,12 @@ Inventorymanagement/
 |-- Scanner/
 |   |-- Early barcode scanner functionality
 |
-|-- Test/
-|   |-- Test_SRC/
-|       |-- Test_database/
-|       |-- Test_repo/
-|       |-- Test_service/
+|-- tests/
+|   |-- conftest.py
+|   |-- test_api.py
+|   |-- test_database.py
+|   |-- test_repository.py
+|   |-- test_service.py
 |
 |-- README.md
 ```
@@ -279,10 +281,10 @@ Planned development includes:
 - [ ] Refine partial-update behavior
 - [ ] Improve API response structures and HTTP status codes
 - [ ] Add dedicated UUID-based retrieval endpoints
-- [ ] Refactor and repair repository and service CRUD tests
-- [ ] Add failure-case and edge-case tests
-- [ ] Improve test isolation, cleanup, and default test discovery
-- [ ] Add FastAPI integration tests
+- [x] Refactor and repair repository and service CRUD tests
+- [x] Add failure-case and edge-case tests
+- [x] Improve test isolation, cleanup, and default test discovery
+- [x] Add FastAPI integration tests
 - [ ] Implement sales and sale-line-item functionality
 - [ ] Add inventory quantity updates through sales
 - [ ] Improve barcode scanner integration
@@ -328,7 +330,7 @@ One of the main goals of the project is not only to build working functionality,
 
 The SQLAlchemy models, basic product and customer repository operations, service methods, Pydantic models, and initial FastAPI CRUD endpoints are implemented.
 
-The current focus is improving database session management and transaction boundaries before expanding the application's functionality. Existing automated tests also need to be refactored to match the updated implementation.
+The current focus is improving database session management and transaction boundaries before expanding the application's functionality.
 
 The development sequence is:
 
@@ -357,13 +359,13 @@ Transaction Coordination — Planned
 Error Handling and Validation — Planned
         |
         v
-Automated CRUD Tests — Require Refactoring
+Automated CRUD Tests — Implemented
         |
         v
 Expanded Testing and Sales Functionality — Planned
 ```
 
-The immediate objective is to establish reliable session and transaction management so that future multi-step operations can maintain database consistency, then restore and expand automated test coverage.
+The immediate objective is to establish reliable session and transaction management so that future multi-step operations can maintain database consistency.
 
 ---
 
